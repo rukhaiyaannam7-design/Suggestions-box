@@ -37,6 +37,7 @@ p{white-space:pre-wrap;overflow-wrap:anywhere}
 <div id="app" class="hide">
   <button id="logout" class="light">Logout</button>
   <section id="newbox">
+    <input id="place" maxlength="100" placeholder="Your location (area, street)">
     <textarea id="text" rows="4" maxlength="1000" placeholder="Write your suggestion"></textarea>
     <button id="send">Submit suggestion</button>
   </section>
@@ -106,6 +107,7 @@ async function load() {
   for (const s of data) {
     const card = el("article", "", list);
     el("small", `${s.username}, ${new Date(s.created_at).toLocaleString()}, ${s.status}`, card);
+    el("p", "Location: " + (s.location || "Not given"), card);
     el("p", s.message, card);
     if (s.reply) el("p", "Admin's reply: " + s.reply, card);
     const box = el("textarea", isAdmin ? s.reply || "" : s.message, card);
@@ -124,7 +126,11 @@ async function load() {
         error ? fail(error) : load();
       };
     } else {
-      el("button", "Save changes", card).onclick = () => save(s.id, { message: box.value.trim() });
+      const where = el("input", "", card);
+      where.value = s.location || "";
+      where.maxLength = 100;
+      where.placeholder = "Your location";
+      el("button", "Save changes", card).onclick = () => save(s.id, { message: box.value.trim(), location: where.value.trim() });
     }
   }
 }
@@ -134,9 +140,11 @@ $("signup").onclick = () => auth(true);
 $("logout").onclick = async () => { await db.auth.signOut(); $("list").replaceChildren(); say(""); start(); };
 $("send").onclick = async () => {
   const message = $("text").value.trim();
+  const location = $("place").value.trim();
+  if (!location) return say("Please enter your location.");
   if (!message) return say("Please write a suggestion first.");
   $("send").disabled = true;
-  const { error } = await db.from("suggestions").insert({ message });
+  const { error } = await db.from("suggestions").insert({ message, location });
   $("send").disabled = false;
   if (error) return fail(error);
   $("text").value = "";
