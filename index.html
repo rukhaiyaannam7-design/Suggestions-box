@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Digital Suggestion Box</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;background:#eef1f4;color:#17212b;line-height:1.5}
+header{background:#b3261e;color:#fff;padding:20px 16px;border-bottom:8px solid #7d1a14}
+header div,main{max-width:640px;margin:auto}
+h1{margin:0;font-size:1.5rem}
+main{padding:16px}
+section,article{background:#fff;border:1px solid #cbd3da;border-radius:6px;padding:14px;margin-bottom:14px}
+input,textarea,select,button{font:inherit;width:100%;padding:10px;margin:5px 0;border:1px solid #8b98a5;border-radius:4px}
+button{background:#17212b;color:#fff;cursor:pointer}
+button.light{background:#fff;color:#17212b}
+.hide{display:none}
+#msg{background:#fff3c4;border:2px solid #a86b00;padding:10px;border-radius:4px}
+#msg:empty{display:none}
+small{color:#566573}
+p{white-space:pre-wrap;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<header><div><h1>Digital Suggestion Box</h1>Apne area ke liye suggestion dein</div></header>
+<main>
+<div id="msg" role="alert"></div>
+
+<section id="auth">
+  <input id="user" placeholder="Username (a-z, 0-9, _)" autocapitalize="none">
+  <input id="pass" type="password" placeholder="Password (kam se kam 6)">
+  <button id="login">Login</button>
+  <button id="signup" class="light">Naya account banayein</button>
+</section>
+
+<div id="app" class="hide">
+  <button id="logout" class="light">Logout</button>
+  <section id="newbox">
+    <textarea id="text" rows="4" maxlength="1000" placeholder="Apna suggestion likhein"></textarea>
+    <button id="send">Suggestion bhejein</button>
+  </section>
+  <h2 id="heading"></h2>
+  <div id="list"></div>
+</div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// YAHAN APNI DO VALUES DAALO
+const URL_ = "https://ddcdoptmuyeendcjbbyx.supabase.co";
+const KEY_ = "sb_publishable_GvGGuKxCV3bYUkUtmE1_ug_rDSpzMNV";
+
+const db = supabase.createClient(URL_, KEY_);
+const $ = id => document.getElementById(id);
+const say = t => { $("msg").textContent = t; if (t) scrollTo(0, 0); };
+const WARN = "Warning: gali ya bure shabd allowed nahi hain. Apna message badlein.";
+const fail = e => say(e.message.includes("BAD_WORD") ? WARN : "Error: " + e.message);
+let isAdmin = false;
+
+async function auth(isNew) {
+  const name = $("user").value.trim().toLowerCase();
+  const password = $("pass").value;
+  if (!/^[a-z0-9_]{3,20}$/.test(name)) return say("Username 3-20 letters, numbers ya _ ka rakhein.");
+  const data = { email: name + "@suggestionbox.app", password };
+  const { error } = isNew ? await db.auth.signUp(data) : await db.auth.signInWithPassword(data);
+  if (error) return fail(error);
+  $("pass").value = "";
+  start();
+}
+
+async function start() {
+  const { data: { session } } = await db.auth.getSession();
+  $("auth").classList.toggle("hide", !!session);
+  $("app").classList.toggle("hide", !session);
+  if (!session) return;
+  say("");
+  const { data, error } = await db.from("profiles").select("is_admin").eq("id", session.user.id).single();
+  if (error) return fail(error);
+  isAdmin = data.is_admin;
+  $("newbox").classList.toggle("hide", isAdmin);
+  $("heading").textContent = isAdmin ? "Sabke suggestions (Admin)" : "Mere suggestions";
+  load();
+}
+
+function el(tag, text, parent) {
+  const e = document.createElement(tag);
+  e.textContent = text;
+  parent.append(e);
+  return e;
+}
+
+async function save(id, values) {
+  const { error } = await db.from("suggestions").update(values).eq("id", id);
+  if (error) return fail(error);
+  say("Save ho gaya.");
+  load();
+}
+
+async function load() {
+  const { data, error } = await db.from("suggestions").select("*").order("created_at", { ascending: false });
+  if (error) return fail(error);
+  const list = $("list");
+  list.replaceChildren();
+  if (!data.length) el("p", "Abhi koi suggestion nahi hai.", list);
+  for (const s of data) {
+    const card = el("article", "", list);
+    el("small", `${s.username}, ${new Date(s.created_at).toLocaleString()}, ${s.status}`, card);
+    el("p", s.message, card);
+    if (s.reply) el("p", "Admin ka reply: " + s.reply, card);
+    const box = el("textarea", isAdmin ? s.reply || "" : s.message, card);
+    box.maxLength = 1000;
+    if (isAdmin) {
+      box.placeholder = "Reply likhein";
+      const status = el("select", "", card);
+      ["Pending", "In progress", "Resolved"].forEach(v => el("option", v, status));
+      status.value = s.status;
+            el("button", "Reply save karein", card).onclick = () => save(s.id, { reply: box.value.trim(), status: status.value });
+      const del = el("button", "Delete", card);
+      del.className = "light";
+      del.onclick = async () => {
+        if (del.textContent === "Delete") return del.textContent = "Pakka delete? Dobara dabayein";
+        const { error } = await db.from("suggestions").delete().eq("id", s.id);
+        error ? fail(error) : load();
+      };
+    } else {
+      el("button", "Edit save karein", card).onclick = () => save(s.id, { message: box.value.trim() });
+    }
+  }
+}
+
+$("login").onclick = () => auth(false);
+$("signup").onclick = () => auth(true);
+$("logout").onclick = async () => { await db.auth.signOut(); $("list").replaceChildren(); say(""); start(); };
+$("send").onclick = async () => {
+  const message = $("text").value.trim();
+  if (!message) return say("Pehle suggestion likhein.");
+  $("send").disabled = true;
+  const { error } = await db.from("suggestions").insert({ message });
+  $("send").disabled = false;
+  if (error) return fail(error);
+  $("text").value = "";
+  say("Suggestion bhej diya gaya.");
+  load();
+};
+start();
+</script>
+</body>
+</html>
