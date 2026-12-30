@@ -23,22 +23,22 @@ p{white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
-<header><div><h1>Digital Suggestion Box</h1>Apne area ke liye suggestion dein</div></header>
+<header><div><h1>Digital Suggestion Box</h1>Share your suggestions for your area</div></header>
 <main>
 <div id="msg" role="alert"></div>
 
 <section id="auth">
   <input id="user" placeholder="Username (a-z, 0-9, _)" autocapitalize="none">
-  <input id="pass" type="password" placeholder="Password (kam se kam 6)">
+  <input id="pass" type="password" placeholder="Password (at least 6 characters)">
   <button id="login">Login</button>
-  <button id="signup" class="light">Naya account banayein</button>
+  <button id="signup" class="light">Create new account</button>
 </section>
 
 <div id="app" class="hide">
   <button id="logout" class="light">Logout</button>
   <section id="newbox">
-    <textarea id="text" rows="4" maxlength="1000" placeholder="Apna suggestion likhein"></textarea>
-    <button id="send">Suggestion bhejein</button>
+    <textarea id="text" rows="4" maxlength="1000" placeholder="Write your suggestion"></textarea>
+    <button id="send">Submit suggestion</button>
   </section>
   <h2 id="heading"></h2>
   <div id="list"></div>
@@ -47,21 +47,21 @@ p{white-space:pre-wrap;overflow-wrap:anywhere}
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
-// YAHAN APNI DO VALUES DAALO
+// Supabase settings
 const URL_ = "https://ddcdoptmuyeendcjbbyx.supabase.co";
 const KEY_ = "sb_publishable_GvGGuKxCV3bYUkUtmE1_ug_rDSpzMNV";
 
 const db = supabase.createClient(URL_, KEY_);
 const $ = id => document.getElementById(id);
 const say = t => { $("msg").textContent = t; if (t) scrollTo(0, 0); };
-const WARN = "Warning: gali ya bure shabd allowed nahi hain. Apna message badlein.";
+const WARN = "Warning: abusive or bad words are not allowed. Please change your message.";
 const fail = e => say(e.message.includes("BAD_WORD") ? WARN : "Error: " + e.message);
 let isAdmin = false;
 
 async function auth(isNew) {
   const name = $("user").value.trim().toLowerCase();
   const password = $("pass").value;
-  if (!/^[a-z0-9_]{3,20}$/.test(name)) return say("Username 3-20 letters, numbers ya _ ka rakhein.");
+  if (!/^[a-z0-9_]{3,20}$/.test(name)) return say("Username must be 3-20 letters, numbers or _.");
   const data = { email: name + "@suggestionbox.app", password };
   const { error } = isNew ? await db.auth.signUp(data) : await db.auth.signInWithPassword(data);
   if (error) return fail(error);
@@ -79,7 +79,7 @@ async function start() {
   if (error) return fail(error);
   isAdmin = data.is_admin;
   $("newbox").classList.toggle("hide", isAdmin);
-  $("heading").textContent = isAdmin ? "Sabke suggestions (Admin)" : "Mere suggestions";
+  $("heading").textContent = isAdmin ? "All suggestions (Admin)" : "My suggestions";
   load();
 }
 
@@ -93,7 +93,7 @@ function el(tag, text, parent) {
 async function save(id, values) {
   const { error } = await db.from("suggestions").update(values).eq("id", id);
   if (error) return fail(error);
-  say("Save ho gaya.");
+  say("Saved successfully.");
   load();
 }
 
@@ -102,29 +102,29 @@ async function load() {
   if (error) return fail(error);
   const list = $("list");
   list.replaceChildren();
-  if (!data.length) el("p", "Abhi koi suggestion nahi hai.", list);
+  if (!data.length) el("p", "No suggestions yet.", list);
   for (const s of data) {
     const card = el("article", "", list);
     el("small", `${s.username}, ${new Date(s.created_at).toLocaleString()}, ${s.status}`, card);
     el("p", s.message, card);
-    if (s.reply) el("p", "Admin ka reply: " + s.reply, card);
+    if (s.reply) el("p", "Admin's reply: " + s.reply, card);
     const box = el("textarea", isAdmin ? s.reply || "" : s.message, card);
     box.maxLength = 1000;
     if (isAdmin) {
-      box.placeholder = "Reply likhein";
+      box.placeholder = "Write a reply";
       const status = el("select", "", card);
       ["Pending", "In progress", "Resolved"].forEach(v => el("option", v, status));
       status.value = s.status;
-            el("button", "Reply save karein", card).onclick = () => save(s.id, { reply: box.value.trim(), status: status.value });
+            el("button", "Save reply", card).onclick = () => save(s.id, { reply: box.value.trim(), status: status.value });
       const del = el("button", "Delete", card);
       del.className = "light";
       del.onclick = async () => {
-        if (del.textContent === "Delete") return del.textContent = "Pakka delete? Dobara dabayein";
+        if (del.textContent === "Delete") return del.textContent = "Confirm delete? Tap again";
         const { error } = await db.from("suggestions").delete().eq("id", s.id);
         error ? fail(error) : load();
       };
     } else {
-      el("button", "Edit save karein", card).onclick = () => save(s.id, { message: box.value.trim() });
+      el("button", "Save changes", card).onclick = () => save(s.id, { message: box.value.trim() });
     }
   }
 }
@@ -134,13 +134,13 @@ $("signup").onclick = () => auth(true);
 $("logout").onclick = async () => { await db.auth.signOut(); $("list").replaceChildren(); say(""); start(); };
 $("send").onclick = async () => {
   const message = $("text").value.trim();
-  if (!message) return say("Pehle suggestion likhein.");
+  if (!message) return say("Please write a suggestion first.");
   $("send").disabled = true;
   const { error } = await db.from("suggestions").insert({ message });
   $("send").disabled = false;
   if (error) return fail(error);
   $("text").value = "";
-  say("Suggestion bhej diya gaya.");
+  say("Suggestion submitted.");
   load();
 };
 start();
